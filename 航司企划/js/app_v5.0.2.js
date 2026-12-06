@@ -797,6 +797,7 @@
     initRailNav();
     startLoop();
     startHeartbeat();
+    if(window.AI&&AI.mount) AI.mount();
     /* 每次打开游戏先看一眼这次更新了什么 */
     setTimeout(function(){ showChangelog(); },700);
     if(eventsBound) return;
@@ -1040,6 +1041,16 @@
     if(view==='routes'||view==='peers') return (g.routes||[]).length>24;
     return false;
   }
+
+  App.getSpeed=function(){ return speed; };
+  App.setSpeed=function(v){
+    speed=U.clamp(+v||0,0,8);
+    if([0,1,2,4,8].indexOf(speed)<0) speed=1;
+    document.querySelectorAll('#speed-ctl button').forEach(function(b){
+      b.classList.toggle('on',+b.dataset.sp===speed);
+    });
+    if(G()) G().settings.speed=speed;
+  };
 
   App.switchView=function(view){
     currentView=view;
@@ -1987,6 +1998,8 @@
         break;
       }
       case 'menu': openMenu(); break;
+      case 'ai': if(window.AI) AI.togglePanel(); break;
+      case 'ai-settings': UI.closeModal(); if(window.AI) AI.openSettings(); break;
       case 'qq-copy': if(window.Community) Community.copy(t.dataset?t.dataset.qq:null); break;
       case 'audio': openAudio(); break;
       case 'audio-on':
@@ -2108,6 +2121,7 @@
         break;
       }
       case 'menu-exit': {
+        if(window.AI&&AI.onExitGame) AI.onExitGame();
         State.save(null,true);
         UI.closeModal();
         $('#screen-game').classList.add('hidden');
@@ -2408,6 +2422,7 @@
       '<button class="btn btn-sm" data-act="view" data-view="peers">同业与好友</button>'+
       '<button class="btn btn-sm" data-act="view" data-view="pass">通行证</button>'+
       '<button class="btn btn-sm" data-act="cloud">云存档</button>'+
+      '<button class="btn btn-sm" data-act="ai-settings">AI 运营副驾设置</button>'+
       '<button class="btn btn-sm" data-act="menu-tutorial">重开教程</button>'+
       '<button class="btn btn-sm" data-act="follow">关注 UP 主</button>'+
       (Profile.isAuthor()?'<button class="btn btn-sm btn-gold" data-act="author-open">作者控制台</button>':'')+'</div>',
