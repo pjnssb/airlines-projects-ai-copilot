@@ -209,10 +209,12 @@
     },
     {
       type:'function',
-      function:{name:'list_aircraft_types',description:'列出可引进的机型，含座位/载重、航程、售价、月租、所需声望等级、是否需要研究解锁。',
+      function:{name:'list_aircraft_types',description:'列出可引进的机型，含座位数/载重、航程、售价、月租、租赁押金、所需航班/声望，以及当前能否直接租赁/购买。默认只返回当前已解锁且非拍卖限定的机型（按押金从低到高排序），避免结果过长。',
         parameters:{type:'object',properties:{
           max_range_km:{type:'integer',description:'只看航程≥该值的机型，可选'},
-          kind:{type:'string',enum:['all','pax','cargo'],description:'客运 / 货运筛选，默认 all'}
+          kind:{type:'string',enum:['all','pax','cargo'],description:'客运 / 货运筛选，默认 all'},
+          available_only:{type:'boolean',description:'是否只看当前已解锁、非拍卖限定的机型，默认 true'},
+          limit:{type:'integer',description:'返回条数上限，默认 24，最大 64'}
         },required:[]}}
     },
     {
@@ -656,9 +658,15 @@
     },
 
     list_aircraft_types:function(args){
+      var g=G();
       var k=args.kind||'all';
       var minR=+args.max_range_km||0;
-      var out=(window.AIRCRAFT||[]).filter(function(t){
+      var availOnly=args.available_only!==false;
+      var lim=Math.max(1,Math.min(64,Math.floor(+args.limit||24)));
+      var flights=(g&&g.stats&&g.stats.flights)||0;
+      var rep=(g&&g.rep)||0;
+      var cash=(g&&g.cash)||0;
+      var all=(window.AIRCRAFT||[]).filter(function(t){
         if(k==='pax'&&t.cat==='cargo') return false;
         if(k==='cargo'&&t.cat!=='cargo') return false;
         if(minR&&t.range<minR) return false;
@@ -666,18 +674,35 @@
       }).map(function(t){
         var gate=window.State?State.researchGate(t.id):null;
         var lic=window.State?State.licensed(t.id):true;
-        return {
-          type:t.id, model:t.short, mfr:t.mfr, category:t.cat,
-          seats:t.seats||0, payloadT:t.payload||null, rangeKm:t.range, speedKmh:t.speed,
-          price:Math.round(t.price), priceText:money(t.price),
-          monthlyLease:Math.round(t.lease), monthlyLeaseText:money(t.lease),
-          requiredRep:window.TIER_REP?TIER_REP[t.tier]:t.tier,
-          needsResearch:gate||null,
-          needsLicense:!lic,
-          onAuctionOnly:!!t.market
+        var need=(window.State&&State.leaseNeed)?State.leaseNeed(t.id):{deposit:Math.round((t.lease||0)*3),flights:0};
+        var reqRep=(window.State&&State.unlockTier&&window.TIER_REP)?TIER_REP[State.unlockTier(t.id)]:(window.TIER_REP?TIER_REP[t.tier]:0);
+        var unlocked=!gate&&lic&&!t.market&&rep>=reqRep;
+        var canLeaseNow=unlocked&&flights>=(need.flights||0)&&cash>=(need.deposit||0);
+        var canBuyNow=unlocked&&cash>=(t.price||0);
+        var item={
+          type:t.id, model:t.short, cat:t.cat,
+          seats:t.seats||0, rangeKm:t.range,
+          price:Math.round(t.price),
+          lease:Math.round(t.lease),
+          leaseDeposit:Math.round(need.deposit||0),
+          needFlights:need.flights||0,
+          reqRep:reqRep||0,
+          canLeaseNow:canLeaseNow,
+          canBuyNow:canBuyNow
         };
+        if(t.payload) item.payloadT=t.payload;
+        if(gate) item.needsResearch=gate;
+        if(!lic) item.needsLicense=true;
+        if(t.market) item.onAuctionOnly=true;
+        item._unlocked=unlocked;
+        return item;
       });
-      return {count:out.length,types:out};
+      all.sort(function(a,b){ return (a.leaseDeposit||a.price)-(b.leaseDeposit||b.price); });
+      var list=availOnly?all.filter(function(x){return x._unlocked;}):all;
+      if(availOnly&&!list.length) list=all.filter(function(x){return !x.onAuctionOnly;});
+      var total=list.length;
+      var out=list.slice(0,lim).map(function(x){ delete x._unlocked; return x; });
+      return {total:total,returned:out.length,cash:Math.round(cash),rep:Math.round(rep*10)/10,flights:flights,types:out};
     },
 
     preview_route:function(args){
@@ -1109,15 +1134,14 @@
       var reason=String(args.reason||('等待推进 '+days+' 天后再巡检')).slice(0,140);
       cycleSignal={type:'wait',days:days,nextRunDay:curDay+days,targetCash:tc,reason:reason};
       var speedNote='';
-      if(args.speed!=null){
-        var sp=+args.speed;
-        if([1,2,4,8].indexOf(sp)>=0){
-          if(cfg().autoApprove){
-            App.setSpeed(sp);
-            speedNote='（无审批模式已自动切至 '+sp+'× 速）';
-          }else if(window.App&&App.getSpeed&&App.getSpeed()===0){
-            speedNote='（当前处于审批模式且游戏已暂停，请玩家手动调速以推进时间）';
-          }
+      var curSp=(window.App&&App.getSpeed)?App.getSpeed():1;
+      var wantSp=args.speed!=null?+args.speed:(curSp===0?2:null);
+      if(wantSp!=null&&[1,2,4,8].indexOf(wantSp)>=0){
+        if(cfg().autoApprove){
+          App.setSpeed(wantSp);
+          speedNote='（无审批模式已自动切至 '+wantSp+'× 速以推进游戏时间）';
+        }else if(curSp===0){
+          speedNote='（当前处于审批模式且游戏已暂停，请玩家手动调速以推进时间）';
         }
       }
       return {ok:true,currentDay:curDay,wakeAtDay:curDay+days,targetCash:tc,targetCashText:tc?money(tc):null,
@@ -1159,7 +1183,21 @@
   AI.runTool=runTool;
 
   function describeCall(name,args){
+    args=args||{};
     var brief={
+      get_overview:'读取航司总览',
+      list_fleet:'查看机队'+(args.status&&args.status!=='all'?('（'+args.status+'）'):''),
+      list_routes:'查看航线网络',
+      search_airports:'搜索机场'+(args.q?('「'+args.q+'」'):'（基地列表）'),
+      list_aircraft_types:'查看可引进机型',
+      preview_route:'试算航线 '+(args.from||'')+' ⇄ '+(args.to||''),
+      list_bases:'查看基地与时刻',
+      list_research:'查看研究树',
+      list_companies:'查看集团结构',
+      list_services:'查看服务与安全培训',
+      get_finance:'查看财务报表',
+      list_auctions:'查看飞机拍卖市场',
+      list_company_offers:'查看航司收购市场',
       lease_aircraft:'租赁 '+ (args.type||''),
       buy_aircraft:'购买 '+ (args.type||''),
       buyout_aircraft:'买断 '+ (args.uid||''),
@@ -1384,15 +1422,24 @@
 
   function persist(){
     try{
-      /* 落盘时不裁剪前缀！只存干净副本；若 localStorage 超限再降级裁剪 */
-      var clean=sanitizeMessages(messages);
-      if(clean.length!==messages.length) messages=clean;
-      U.store.set(HIST_KEY,{m:messages,r:rendered.slice(-120)});
+      /* 关键：执行多并发 tool_calls 途中（busy===true），绝不能对内存里的 messages 跑 sanitizeMessages，
+         否则第 1 个工具执行完落盘时会因为还缺第 2..N 个工具回复而把整批 tool_calls 与结果全部清掉！ */
+      var toSave;
+      if(busy){
+        toSave=sanitizeMessages(messages);
+      }else{
+        var clean=sanitizeMessages(messages);
+        if(clean.length!==messages.length) messages=clean;
+        toSave=messages;
+      }
+      U.store.set(HIST_KEY,{m:toSave,r:rendered.slice(-120)});
     }catch(e){
-      try{
-        compactHistory(true);
-        U.store.set(HIST_KEY,{m:messages,r:rendered.slice(-80)});
-      }catch(e2){}
+      if(!busy){
+        try{
+          compactHistory(true);
+          U.store.set(HIST_KEY,{m:messages,r:rendered.slice(-80)});
+        }catch(e2){}
+      }
     }
   }
   function restore(){
@@ -1539,9 +1586,9 @@
     '7. 不要编造工具没有返回的数据。不确定就先查。\n\n'+
     '执行权限与长期 Agent 规则：\n'+
     'A. 审批模式与无审批模式会在用户消息中标明：无审批模式下写操作会直接生效，请格外注意现金流安全；审批模式下若玩家拒绝操作，请尊重意图并调整方案。\n'+
-    'B. 处于长期 Agent 托管周期时：每轮先结合最新快照与现状执行当下可落地的高价值操作 → 用 agent_update_plan 更新任务步骤状态 → 用 agent_save_memory 记录关键策略或观察项。\n'+
-    'C. 经营随游戏时间推进：当本周期能做的事已做完（例如需要攒钱、等航线成熟、等检修出厂、等研究点积累），调用 agent_wait 声明休眠条件（game_days 和/或 target_cash 及 reason），系统会在条件满足后自动唤醒你继续推进。\n'+
-    'D. 只有当玩家的长期目标彻底达成时才调用 agent_finish_task 结束任务；若目标是持续滚雪球托管，每周期推进后调用 agent_wait 即可。\n';
+    'B. 【禁止半途停顿】处于长期 Agent 托管周期时，严禁只输出「我先摸清现状/接下来我将制定计划」之类的预告文字而不发工具调用！拿到调研结果后必须在当前周期内立刻连续调用工具推进落地（如 agent_update_plan → search_airports / preview_route → lease_aircraft / open_route / set_route_price → agent_save_memory）。\n'+
+    'C. 【显式交棒】只有当本周期所有当下能落地的经营操作都已执行完、确实需要等游戏时间推进/攒钱/检修出厂/研究点积累时，才调用 agent_wait 声明休眠条件（game_days 和/或 target_cash 及 reason），系统会在条件满足后自动唤醒你继续推进。\n'+
+    'D. 只有当玩家的长期目标彻底达成时才调用 agent_finish_task 结束任务；若目标是持续滚雪球托管，每周期落地操作后调用 agent_wait 即可。\n';
 
   function cloneMsgWithCacheBreakpoint(msg){
     if(!msg) return msg;
@@ -1614,7 +1661,29 @@
   var aborted=false;
   AI.isBusy=function(){return busy;};
 
-  /* 非流式调用：简单、稳定，也方便处理工具调用；支持随时 abort 中止与显式缓存断点自动降级 */
+  function sleepAbortable(ms){
+    return new Promise(function(resolve){
+      var stepMs=200, left=ms;
+      function tick(){
+        if(aborted||left<=0){ resolve(); return; }
+        var d=Math.min(stepMs,left);
+        left-=d;
+        setTimeout(tick,d);
+      }
+      tick();
+    });
+  }
+
+  function isTransientErr(err){
+    if(!err||err.code==='ABORTED') return false;
+    if(err.code==='TIMEOUT') return true;
+    if(err.status===429||err.status===408||err.status===502||err.status===503||err.status===504||err.status>=500) return true;
+    if(err.status===401||err.status===403||err.status===404) return false;
+    var msg=String(err.message||'');
+    return /failed to fetch|network|timeout|econnreset|load failed|socket|502|503|504|429/i.test(msg);
+  }
+
+  /* 非流式调用：简单、稳定，也方便处理工具调用；支持 abort 中止、显式缓存断点自动降级与 finish_reason 返回 */
   function chatOnce(forceNoExplicit){
     var c=cfg();
     var ep=endpoints(c.base);
@@ -1633,15 +1702,25 @@
           renderCfgBox();
           return chatOnce(true);
         }
-        throw new Error(errText(r.status,r.text));
+        var httpErr=new Error(errText(r.status,r.text));
+        httpErr.status=r.status;
+        throw httpErr;
       }
       var j;
-      try{ j=JSON.parse(r.text); }catch(e){ throw new Error('返回格式无法解析：'+r.text.slice(0,300)); }
-      if(j.error) throw new Error((j.error&&j.error.message)||'接口返回错误');
+      try{ j=JSON.parse(r.text); }catch(e){
+        var pe=new Error('返回格式无法解析：'+r.text.slice(0,300));
+        pe.status=502;
+        throw pe;
+      }
+      if(j.error){
+        var ge=new Error((j.error&&j.error.message)||'接口返回错误');
+        if(j.error.code===429||/rate|overloaded|busy/i.test(ge.message)) ge.status=429;
+        throw ge;
+      }
       if(j.usage) recordUsage(j.usage);
       var ch=j.choices&&j.choices[0];
       if(!ch) throw new Error('接口没有返回 choices');
-      return ch.message||{role:'assistant',content:''};
+      return {msg:ch.message||{role:'assistant',content:''},finishReason:ch.finish_reason||''};
     },function(err){
       activeCtrl=null;
       throw err;
@@ -1656,9 +1735,32 @@
   }
 
   function normalizeToolCalls(msg){
-    return (msg&&Array.isArray(msg.tool_calls))?msg.tool_calls.filter(function(t){
-      return t&&t.function&&t.function.name;
-    }):[];
+    if(msg&&Array.isArray(msg.tool_calls)&&msg.tool_calls.length){
+      return msg.tool_calls.filter(function(t){
+        return t&&t.function&&t.function.name;
+      }).map(function(t,idx){
+        return {
+          id:t.id||('call_'+Date.now()+'_'+idx),
+          type:'function',
+          function:{
+            name:t.function.name,
+            arguments:typeof t.function.arguments==='string'?t.function.arguments:JSON.stringify(t.function.arguments||{})
+          }
+        };
+      });
+    }
+    /* 兼容老式 OpenAI function_call 字段 */
+    if(msg&&msg.function_call&&msg.function_call.name){
+      return [{
+        id:'call_fc_'+Date.now(),
+        type:'function',
+        function:{
+          name:msg.function_call.name,
+          arguments:typeof msg.function_call.arguments==='string'?msg.function_call.arguments:JSON.stringify(msg.function_call.arguments||{})
+        }
+      }];
+    }
+    return [];
   }
 
   function parseArgs(s){
@@ -1694,7 +1796,12 @@
     if(!silent) UI.toast('已停止 AI 执行','当前请求已中止','');
   };
 
-  /* 核心多轮执行引擎：同时服务于普通对话与长期 Agent 周期 */
+  /* 核心多轮执行引擎：同时服务于普通对话与长期 Agent 周期
+     稳定性保障：
+     1. 自动续推（Auto-Nudge）：Agent 输出纯文字预告而未调工具、也未显式 agent_wait/agent_finish_task 时自动催促继续执行，绝不半路停顿；
+     2. 截断续写：finish_reason==='length' 时自动要求继续；
+     3. 瞬态故障重试：429/5xx/网络超时自动退避重试最多 2 次，且不破坏前缀缓存；
+     4. 思考模型兼容：保留 reasoning_content 字段，兼容 DeepSeek-R1/Qwen3/GLM/Kimi 等推理模型多轮工具调用。 */
   function runTurn(userContent,opt){
     opt=opt||{};
     if(busy) return Promise.resolve({skipped:true});
@@ -1728,7 +1835,24 @@
     persist(); refreshPanel(true);
 
     var rounds=0, maxRounds=cfg().maxRounds||16;
+    var nudges=0, maxNudges=4;
+    var writeActions=0, totalTools=0;
     var hitMaxRounds=false, hadError=null;
+
+    function callWithRetry(attempt){
+      return chatOnce().catch(function(err){
+        if(aborted||!isTransientErr(err)||attempt>=2) throw err;
+        var waitSec=attempt===0?3:6;
+        setStatus('接口暂时波动（'+(err.status||'网络')+'），'+waitSec+' 秒后自动重试（第 '+(attempt+1)+'/2 次）…');
+        return sleepAbortable(waitSec*1000).then(function(){
+          if(aborted){
+            var ae=new Error('已中止本次请求'); ae.code='ABORTED'; throw ae;
+          }
+          setStatus((opt.isAgent?('Agent 周期 #'+agent.cycle+' · '):'')+'重试思考中（第 '+rounds+'/'+maxRounds+' 轮）…');
+          return callWithRetry(attempt+1);
+        });
+      });
+    }
 
     function step(){
       if(aborted){
@@ -1738,7 +1862,7 @@
       if(rounds>=maxRounds){
         hitMaxRounds=true;
         if(opt.isAgent){
-          rendered.push({role:'note',text:'本周期已执行 '+maxRounds+' 轮工具调用，稍后冷却结束将自动续跑下一周期…'});
+          rendered.push({role:'note',text:'本周期已执行 '+maxRounds+' 轮，冷却后将自动续跑下一周期…'});
         }else{
           rendered.push({role:'note',text:'已达到本轮工具调用上限（'+maxRounds+' 轮），先停在这里。可以发一句「继续」，或在设置里调大轮数上限。'});
         }
@@ -1746,16 +1870,21 @@
       }
       rounds++;
       setStatus((opt.isAgent?('Agent 周期 #'+agent.cycle+' · '):'')+'思考中（第 '+rounds+'/'+maxRounds+' 轮）…');
-      return chatOnce().then(function(msg){
+      return callWithRetry(0).then(function(resp){
         if(aborted){
           rendered.push({role:'note',text:'已中止本轮执行。'});
           return finish();
         }
+        var msg=resp.msg||{role:'assistant',content:''};
+        var finishReason=resp.finishReason||'';
         var content=(msg.content||'').trim();
         var calls=normalizeToolCalls(msg);
 
-        /* 把 assistant 的这一条按接口原样塞回历史（tool_calls 必须保留） */
+        /* 把 assistant 的这一条按接口原样塞回历史（tool_calls 与 reasoning_content 必须保留） */
         var hist={role:'assistant',content:content||null};
+        if(typeof msg.reasoning_content==='string'&&msg.reasoning_content){
+          hist.reasoning_content=msg.reasoning_content;
+        }
         if(calls.length){
           hist.tool_calls=calls.map(function(t){
             return {id:t.id,type:'function',function:{name:t.function.name,arguments:t.function.arguments}};
@@ -1764,8 +1893,31 @@
         messages.push(hist);
 
         if(content) rendered.push({role:'ai',text:content});
-        if(!calls.length) return finish();
 
+        /* 没有工具调用时的连续执行守卫：
+           1) 若输出因 max_tokens 被截断，自动续推继续；
+           2) 若处于 Agent 模式且尚未显式调用 agent_wait / agent_finish_task，自动催促继续调工具，防止说出「我先看看…」后就停机！ */
+        if(!calls.length){
+          if(finishReason==='length'&&nudges<maxNudges&&rounds<maxRounds){
+            nudges++;
+            messages.push({role:'user',content:'刚才输出因长度被截断，请直接调用下一步工具继续执行（不要重复前面内容）。'});
+            persist(); refreshPanel(true);
+            return Promise.resolve().then(step);
+          }
+          if(opt.isAgent&&!cycleSignal&&nudges<maxNudges&&rounds<maxRounds){
+            nudges++;
+            var nudgeTxt=writeActions===0
+              ?'你刚才只输出了说明文字，还没有继续调用工具落地操作，也没有调用 agent_wait 或 agent_finish_task。请立即调用具体工具推进目标（例如 agent_update_plan / search_airports / preview_route / lease_aircraft / open_route / set_route_price）；如果本周期确实已经没有可执行的操作，请显式调用 agent_wait 说明休眠条件。'
+              :'请继续调用下一步工具完成本周期工作；如果本周期所有能做的事都已做完、需要等待游戏时间推进或攒钱，请调用 agent_wait；如果长期目标已彻底达成，请调用 agent_finish_task。';
+            messages.push({role:'user',content:nudgeTxt});
+            persist(); refreshPanel(true);
+            setStatus('Agent 自动续推中（第 '+nudges+'/'+maxNudges+' 次）…');
+            return Promise.resolve().then(step);
+          }
+          return finish();
+        }
+
+        /* 只要模型发出了工具调用，说明恢复推进了 */
         var i=0;
         function next(){
           if(aborted){
@@ -1796,8 +1948,12 @@
             }
             return runTool(name,args);
           }).then(function(result){
+            totalTools++;
+            if(READ_ONLY.indexOf(name)<0&&result&&result.ok!==false&&!result.error&&!result.__parseError){
+              writeActions++;
+            }
             var outStr=JSON.stringify(result);
-            if(outStr.length>6000) outStr=outStr.slice(0,6000)+'…（已截断）';
+            if(outStr.length>12000) outStr=outStr.slice(0,12000)+'…（已截断）';
             messages.push({role:'tool',tool_call_id:tc.id,name:name,content:outStr});
             rendered.push({role:'tool',name:name,desc:describeCall(name,args),
               ok:!(result&&(result.ok===false||result.error||result.__parseError)),
@@ -1827,7 +1983,10 @@
       updateCacheUI();
       refreshPanel(true);
       renderAgentBox();
-      return {hitMaxRounds:hitMaxRounds,error:hadError,aborted:aborted,signal:cycleSignal};
+      return {
+        hitMaxRounds:hitMaxRounds,error:hadError,aborted:aborted,signal:cycleSignal,
+        writeActions:writeActions,totalTools:totalTools
+      };
     }
 
     return step();
@@ -1867,6 +2026,7 @@
     agent.nextRunDay=null;
     agent.waitTargetCash=null;
     agent.waitReason='';
+    agent.retryAfter=0;
     persistAgent();
     renderAgentBox();
     updateTopBtnIndicator();
@@ -1881,7 +2041,7 @@
       '【当前航司实时快照】',
       gameSnapshotText(),
       '',
-      '请基于长期目标与当前计划，自主查看需要的数据并执行当下能做的高价值操作；完成后请更新计划（agent_update_plan），若还需等待时间推进或攒钱请调用 agent_wait，若目标已全部达成请调用 agent_finish_task。'
+      '请直接调用工具开始工作：不要只发口头预告。先查必要数据，并在本周期内连续落地可执行的高价值经营动作（如规划、试算、购/租机、开线、调价、检修、科研等），用 agent_update_plan 更新计划；全部处理完需要等时间推进或攒钱时调用 agent_wait，目标彻底达成时调用 agent_finish_task。'
     ].join('\n');
 
     return runTurn(prompt,{
@@ -1897,21 +2057,32 @@
         return;
       }
       if(res.error){
-        agent.consecutiveErrors=(agent.consecutiveErrors||0)+1;
-        if(agent.consecutiveErrors>=3){
+        var st=res.error.status;
+        /* 配置类致命错误（401/403/404）直接暂停并提示，不白等 */
+        if(st===401||st===403||st===404){
           agent.status='paused';
-          agent.waitReason='连续 3 次请求失败已自动暂停：'+((res.error&&res.error.message)||'网络或接口错误');
-          UI.toast('Agent 已自动暂停','连续请求失败 3 次，请检查 API 配置或额度','bad',false,6000);
+          agent.waitReason='配置或权限错误已暂停：'+(res.error.message||'请检查 API 设置');
+          UI.toast('Agent 已暂停',res.error.message,'bad',false,6000);
+          persistAgent(); renderAgentBox(); updateTopBtnIndicator();
+          return;
+        }
+        agent.consecutiveErrors=(agent.consecutiveErrors||0)+1;
+        if(agent.consecutiveErrors>=4){
+          agent.status='paused';
+          agent.waitReason='连续 4 次请求失败已自动暂停：'+((res.error&&res.error.message)||'网络或接口错误');
+          UI.toast('Agent 已自动暂停','连续请求失败 4 次，请检查网络或 API 额度','bad',false,6000);
         }else{
-          /* 短暂出错先进入等待冷却，避免疯狂重试 */
-          agent.status='waiting';
-          agent.nextRunDay=State.day()+1;
-          agent.waitReason='上次请求出错（第 '+agent.consecutiveErrors+'/3 次），稍后重试';
+          /* 瞬态故障保持 running 状态按指数退避自动重试，而不是死等游戏日期推进 */
+          var backoffSec=Math.min(60,Math.max(agent.cooldownSec||15,15*agent.consecutiveErrors));
+          agent.status='running';
+          agent.retryAfter=Date.now()+backoffSec*1000;
+          agent.waitReason='请求暂时失败（第 '+agent.consecutiveErrors+'/4 次），'+backoffSec+' 秒后自动重试';
         }
         persistAgent(); renderAgentBox(); updateTopBtnIndicator();
         return;
       }
       agent.consecutiveErrors=0;
+      agent.retryAfter=0;
 
       /* 根据工具发出的显式调度信号决定下一状态 */
       if(res.signal&&res.signal.type==='finish'){
@@ -1930,17 +2101,25 @@
         persistAgent(); renderAgentBox(); updateTopBtnIndicator();
         return;
       }
-      /* 未显式调用 wait/finish：若因触达工具轮数上限中断，则保持 running 冷却后自动续跑；
-         否则按默认间隔天数进入 waiting，等待游戏推进再巡检 */
-      if(res.hitMaxRounds){
+      /* 未显式调用 wait/finish：
+         1) 若触达工具轮数上限，保持 running 冷却后自动续跑；
+         2) 若本周期没做任何写操作且还没有制定计划或仍有进行中步骤，也保持 running 冷却后继续，而不是莫名休眠 3 天！ */
+      var hasOpenWork=!(agent.plan&&agent.plan.length)||agent.plan.some(function(s){return s.status==='doing';});
+      if(res.hitMaxRounds||(res.writeActions===0&&hasOpenWork)){
         agent.status='running';
-        agent.waitReason='上轮工作尚未做完，冷却 '+agent.cooldownSec+' 秒后自动续跑';
+        agent.waitReason=res.hitMaxRounds
+          ?('上轮已满 '+((cfg().maxRounds)||16)+' 轮，冷却 '+(agent.cooldownSec||15)+' 秒后自动续跑')
+          :('上周期未完成落地，冷却 '+(agent.cooldownSec||15)+' 秒后继续推进');
       }else{
         var gap=agent.intervalDays||cfg().agentIntervalDays||3;
         agent.status='waiting';
         agent.nextRunDay=State.day()+gap;
         agent.waitTargetCash=null;
         agent.waitReason='本周期完成，第 '+agent.nextRunDay+' 天再次巡检';
+        /* 无审批模式下若游戏处于暂停状态，自动恢复 2× 速让时间推进 */
+        if(cfg().autoApprove&&window.App&&App.getSpeed&&App.getSpeed()===0){
+          App.setSpeed(2);
+        }
       }
       persistAgent(); renderAgentBox(); updateTopBtnIndicator();
     });
@@ -1953,8 +2132,14 @@
     if(busy) return;
     if(agent.status!=='running'&&agent.status!=='waiting') return;
 
+    var nowMs=Date.now();
+    if(agent.retryAfter&&nowMs<agent.retryAfter){
+      updateAgentLiveMeta();
+      return;
+    }
+
     var cdMs=Math.max(5,(agent.cooldownSec||15))*1000;
-    var elapsed=Date.now()-(agent.lastRunAt||0);
+    var elapsed=nowMs-(agent.lastRunAt||0);
     if(elapsed<cdMs){
       updateAgentLiveMeta();
       return;
@@ -1981,7 +2166,10 @@
 
   function startAgentTimer(){
     if(agentTimer) return;
-    agentTimer=setInterval(tickAgent,1500);
+    agentTimer=setInterval(tickAgent,1000);
+    document.addEventListener('visibilitychange',function(){
+      if(!document.hidden) tickAgent();
+    });
   }
 
   AI.agent={
@@ -2097,8 +2285,10 @@
   function agentWaitDetailText(){
     if(agent.status==='running'){
       if(busy) return '正在思考并执行经营决策…';
-      var left=Math.max(0,Math.ceil(((agent.cooldownSec||15)*1000-(Date.now()-(agent.lastRunAt||0)))/1000));
-      return left>0?('冷却 '+left+' 秒后自动续跑…'):'即将开始下一周期…';
+      var until=Math.max((agent.lastRunAt||0)+(agent.cooldownSec||15)*1000,agent.retryAfter||0);
+      var left=Math.max(0,Math.ceil((until-Date.now())/1000));
+      var prefix=agent.waitReason?(agent.waitReason+' · '):'';
+      return left>0?(prefix+'约 '+left+' 秒后自动续跑…'):'即将开始下一周期…';
     }
     if(agent.status==='waiting'){
       var parts=[];
@@ -2201,7 +2391,10 @@
 
     var btns='';
     if(agent.status==='running'||agent.status==='waiting'){
-      btns='<button class="ai-x" id="ai-ag-now" title="跳过等待，立刻执行下一轮">立即执行</button>'+
+      if(agent.status==='waiting'&&window.App&&App.getSpeed&&App.getSpeed()===0){
+        btns+='<button class="ai-x ai-x-pri" id="ai-ag-unpause" title="游戏已暂停，点此切到 2× 速推进时间">恢复2×</button>';
+      }
+      btns+='<button class="ai-x" id="ai-ag-now" title="跳过等待，立刻执行下一轮">立即执行</button>'+
         '<button class="ai-x" id="ai-ag-pause">暂停</button>';
     }else if(agent.status==='paused'){
       btns='<button class="ai-x ai-x-pri" id="ai-ag-resume">继续</button>'+
@@ -2230,6 +2423,8 @@
     var onTg=function(){ agentExpanded=!agentExpanded; renderAgentBox(); };
     if(tg1) tg1.onclick=onTg;
     if(tg2) tg2.onclick=onTg;
+    var bUnp=document.getElementById('ai-ag-unpause');
+    if(bUnp) bUnp.onclick=function(){ App.setSpeed(2); renderAgentBox(); };
     var bNow=document.getElementById('ai-ag-now');
     if(bNow) bNow.onclick=function(){ AI.agent.runNow(); };
     var bPause=document.getElementById('ai-ag-pause');
