@@ -21,6 +21,16 @@
   var CFG_KEY = 'ai_cfg';
   var HIST_KEY = 'ai_hist';
 
+  var EFFORT_OPTS = [
+    {v:'',l:'默认',full:'默认（由模型决定）'},
+    {v:'none',l:'关闭',full:'关闭思考（最快最省）'},
+    {v:'low',l:'轻度',full:'轻度思考（日常巡检）'},
+    {v:'medium',l:'均衡',full:'均衡思考（推荐）'},
+    {v:'high',l:'深度',full:'深度思考（复杂规划）'},
+    {v:'xhigh',l:'极致',full:'极致思考（最高推理预算）'}
+  ];
+  var EFFORT_VALID = EFFORT_OPTS.map(function(x){return x.v;});
+
   /* ================= 配置 ================= */
   function cfg(){
     var d=U.store.get(CFG_KEY,null)||{};
@@ -28,6 +38,8 @@
     var id=(typeof d.agentIntervalDays==='number'&&isFinite(d.agentIntervalDays))?Math.max(1,Math.min(30,Math.round(d.agentIntervalDays))):3;
     var cd=(typeof d.agentCooldownSec==='number'&&isFinite(d.agentCooldownSec))?Math.max(5,Math.min(120,Math.round(d.agentCooldownSec))):15;
     var ch=(typeof d.compactHigh==='number'&&isFinite(d.compactHigh))?Math.max(32,Math.min(160,Math.round(d.compactHigh))):72;
+    var re=String(d.reasoningEffort||'');
+    if(EFFORT_VALID.indexOf(re)<0) re='';
     return {
       base:String(d.base||'').trim(),
       key:String(d.key||'').trim(),
@@ -39,7 +51,8 @@
       agentIntervalDays:id,
       agentCooldownSec:cd,
       compactHigh:ch,
-      explicitCache:!!d.explicitCache
+      explicitCache:!!d.explicitCache,
+      reasoningEffort:re
     };
   }
   function saveCfg(patch){
@@ -1603,7 +1616,9 @@
     return copy;
   }
 
-  function buildPayload(useExplicitCache){
+  function buildPayload(opts){
+    opts=opts||{};
+    var useExplicitCache=!!opts.useExplicitCache;
     var c=cfg();
     var sysMsg=useExplicitCache
       ?{role:'system',content:[{type:'text',text:CONFIG_PROMPT,cache_control:{type:'ephemeral'}}]}
@@ -1621,14 +1636,17 @@
       toolsOut=TOOLS.slice();
       toolsOut[toolsOut.length-1]=Object.assign({},TOOLS[TOOLS.length-1],{cache_control:{type:'ephemeral'}});
     }
-    return {
+    var payload={
       model:c.model,
       messages:[sysMsg].concat(hist),
       tools:toolsOut,
       tool_choice:'auto',
-      temperature:c.temp,
       stream:false
     };
+    if(!opts.noTemp) payload.temperature=c.temp;
+    var effort=opts.effortOverride!==undefined?opts.effortOverride:c.reasoningEffort;
+    if(!opts.noReasoning&&effort) payload.reasoning_effort=effort;
+    return payload;
   }
 
   function recordUsage(usage){
@@ -1683,24 +1701,46 @@
     return /failed to fetch|network|timeout|econnreset|load failed|socket|502|503|504|429/i.test(msg);
   }
 
-  /* 非流式调用：简单、稳定，也方便处理工具调用；支持 abort 中止、显式缓存断点自动降级与 finish_reason 返回 */
-  function chatOnce(forceNoExplicit){
+  /* 非流式调用：简单、稳定，也方便处理工具调用；支持 abort 中止、显式缓存断点与思考强度自动降级 */
+  function chatOnce(callOpts){
+    callOpts=callOpts||{};
     var c=cfg();
     var ep=endpoints(c.base);
     if(!ep) return Promise.reject(new Error('还没有配置 API 地址'));
     if(!c.model) return Promise.reject(new Error('还没有选择模型'));
-    var useExp=!forceNoExplicit&&!!c.explicitCache;
+    var useExp=!callOpts.noExplicitCache&&!!c.explicitCache;
+    var effort=callOpts.effortOverride!==undefined?callOpts.effortOverride:c.reasoningEffort;
+    var hasReasoning=!callOpts.noReasoning&&!!effort;
+    var payload=buildPayload({
+      useExplicitCache:useExp,
+      noReasoning:!!callOpts.noReasoning,
+      noTemp:!!callOpts.noTemp,
+      effortOverride:callOpts.effortOverride
+    });
     activeCtrl=typeof AbortController!=='undefined'?new AbortController():null;
     return req(ep.chat,{method:'POST',
       headers:authHeaders({'Content-Type':'application/json'}),
-      body:JSON.stringify(buildPayload(useExp))},120000,activeCtrl).then(function(r){
+      body:JSON.stringify(payload)},120000,activeCtrl).then(function(r){
       activeCtrl=null;
       if(!r.ok){
-        /* 若网关不接受 cache_control 字段，自动关闭显式断点并无感重试一次 */
-        if(useExp&&r.status===400&&/cache_control|unknown|extra|invalid/i.test(r.text||'')){
+        var bodyTxt=r.text||'';
+        /* 1) 若网关不接受 cache_control 字段，自动关闭显式断点并无感重试 */
+        if(useExp&&r.status===400&&/cache_control|unknown|extra|invalid/i.test(bodyTxt)){
           saveCfg({explicitCache:false});
           renderCfgBox();
-          return chatOnce(true);
+          return chatOnce(Object.assign({},callOpts,{noExplicitCache:true}));
+        }
+        /* 2) 部分推理模型（如 o3/gpt-5）在开启 reasoning_effort 时不接受自定义 temperature，自动去掉 temperature 重试 */
+        if(!callOpts.noTemp&&r.status===400&&/temperature/i.test(bodyTxt)){
+          return chatOnce(Object.assign({},callOpts,{noTemp:true}));
+        }
+        /* 3) 若模型/网关不支持 xhigh 或 reasoning_effort 字段，自动降级重试（xhigh→high→省略） */
+        if(hasReasoning&&r.status===400&&/reasoning_effort|reasoning|effort|xhigh|none/i.test(bodyTxt)){
+          if(effort==='xhigh'&&callOpts.effortOverride!=='high'){
+            return chatOnce(Object.assign({},callOpts,{effortOverride:'high'}));
+          }
+          UI.toast('当前模型不支持思考强度参数','已自动按模型默认方式继续请求','');
+          return chatOnce(Object.assign({},callOpts,{noReasoning:true}));
         }
         var httpErr=new Error(errText(r.status,r.text));
         httpErr.status=r.status;
@@ -2492,6 +2532,34 @@
     return esc;
   }
 
+  function effortLabel(v){
+    var hit=EFFORT_OPTS.filter(function(x){return x.v===v;})[0];
+    return hit?hit.l:'默认';
+  }
+  function setReasoningEffort(val,silent){
+    val=String(val||'');
+    if(EFFORT_VALID.indexOf(val)<0) val='';
+    saveCfg({reasoningEffort:val});
+    updateEffortUI();
+    renderCfgBox();
+    if(!silent){
+      UI.toast('已切换思考强度：'+effortLabel(val),
+        val?('请求将携带 reasoning_effort='+val+'（不支持的模型自动降级）'):'将由模型/网关使用默认思考强度','');
+    }
+    return val;
+  }
+  AI.reasoningEffort=function(){ return cfg().reasoningEffort; };
+  AI.setReasoningEffort=setReasoningEffort;
+
+  function updateEffortUI(){
+    var sel=document.getElementById('ai-effort-quick');
+    var v=cfg().reasoningEffort||'';
+    if(sel){
+      sel.value=v;
+      sel.classList.toggle('on',!!v);
+    }
+  }
+
   /* ---------- 设置面板 ---------- */
   function cfgHtml(){
     var c=cfg();
@@ -2500,6 +2568,9 @@
         return '<option'+(m===c.model?' selected':'')+' value="'+U.esc(m)+'">'+U.esc(m)+'</option>';
       }).join('')
       :'<option value="">'+(c.model?U.esc(c.model):'先「获取模型」')+'</option>';
+    var effOpts=EFFORT_OPTS.map(function(o){
+      return '<option'+(o.v===c.reasoningEffort?' selected':'')+' value="'+U.esc(o.v)+'">'+U.esc(o.full)+'</option>';
+    }).join('');
     var cacheLine=cacheStats.requests
       ?('累计缓存命中 <b>'+cacheStats.avgRate+'%</b>（'+cacheStats.cachedTokens.toLocaleString()+' / '+cacheStats.promptTokens.toLocaleString()+' tokens，最近一次 '+cacheStats.lastRate+'%）')
       :'前缀已锁定静态缓存（Tools + System 恒定，历史只追加不滑窗）';
@@ -2516,6 +2587,8 @@
         '<select id="ai-model">'+opts+'</select></label>'+
       '<label class="ai-field"><span>手动输入模型 id（网关没有 /models 时用）</span>'+
         '<input id="ai-model-manual" placeholder="例如 gpt-4o-mini / deepseek-chat" value="'+U.esc(c.model)+'"></label>'+
+      '<label class="ai-field"><span>思考强度 <i class="ai-hint">reasoning_effort，不支持的模型会自动降级</i></span>'+
+        '<select id="ai-effort">'+effOpts+'</select></label>'+
       '<div class="ai-cfg-grid3">'+
         '<label class="ai-field"><span>单次工具轮数</span>'+
           '<input id="ai-max-rounds" type="number" min="4" max="40" value="'+c.maxRounds+'"></label>'+
@@ -2556,10 +2629,11 @@
     var cd=+(document.getElementById('ai-ag-cool')||{}).value||15;
     var ch=+(document.getElementById('ai-compact-high')||{}).value||72;
     var ec=!!(document.getElementById('ai-exp-cache')||{}).checked;
+    var re=(document.getElementById('ai-effort')||{}).value||'';
     return {
       base:base.trim(),key:key.trim(),model:(manual.trim()||sel.trim()),
       autoApprove:auto,maxRounds:mr,agentIntervalDays:id,agentCooldownSec:cd,
-      compactHigh:ch,explicitCache:ec
+      compactHigh:ch,explicitCache:ec,reasoningEffort:re
     };
   }
 
@@ -2598,11 +2672,12 @@
       saveCfg({
         base:iv.base,key:iv.key,model:iv.model,autoApprove:iv.autoApprove,
         maxRounds:iv.maxRounds,agentIntervalDays:iv.agentIntervalDays,agentCooldownSec:iv.agentCooldownSec,
-        compactHigh:iv.compactHigh,explicitCache:iv.explicitCache
+        compactHigh:iv.compactHigh,explicitCache:iv.explicitCache,reasoningEffort:iv.reasoningEffort
       });
       updateModeUI();
       updateModelTag();
       updateCacheUI();
+      updateEffortUI();
       UI.toast('已保存 AI 配置', iv.model?('使用模型 '+iv.model):'还没选模型','good');
       cfgOpen=false; renderCfgBox(); refreshPanel(false);
     };
@@ -2647,6 +2722,9 @@
     if(panelEl) return panelEl;
     panelEl=el('aside','ai-panel hidden','');
     panelEl.id='ai-panel';
+    var quickEffOpts=EFFORT_OPTS.map(function(o){
+      return '<option value="'+U.esc(o.v)+'">'+U.esc(o.l)+'</option>';
+    }).join('');
     panelEl.innerHTML=
       '<div class="ai-hd">'+
         '<div class="ai-hd-l">'+
@@ -2667,6 +2745,12 @@
       '<div class="ai-agent" id="ai-agent"></div>'+
       '<div class="ai-msgs" id="ai-msgs"></div>'+
       '<div class="ai-status" id="ai-status"></div>'+
+      '<div class="ai-quickbar">'+
+        '<label class="ai-effort-wrap" title="调节推理模型的思考深度（reasoning_effort），不支持的模型会自动降级"><span>思考强度</span>'+
+          '<select id="ai-effort-quick" class="ai-effort-sel">'+quickEffOpts+'</select>'+
+        '</label>'+
+        '<span class="ai-qb-hint">Enter 发送 · Shift+Enter 换行</span>'+
+      '</div>'+
       '<div class="ai-input">'+
         '<textarea id="ai-text" rows="1" placeholder="输入经营指令，或在上方启动长期 Agent 托管…"></textarea>'+
         '<button class="ai-send" id="ai-send" title="发送（Enter）">'+
@@ -2683,10 +2767,12 @@
     updateModeUI();
     updateModelTag();
     updateCacheUI();
+    updateEffortUI();
     updateBusyUI();
 
     document.getElementById('ai-close').onclick=function(){ closePanel(); };
     document.getElementById('ai-mode-btn').onclick=function(){ setAutoApprove(!isAutoApprove()); };
+    document.getElementById('ai-effort-quick').onchange=function(){ setReasoningEffort(this.value); };
     document.getElementById('ai-cfg-btn').onclick=function(){
       cfgOpen=!cfgOpen;
       renderCfgBox();
@@ -2762,6 +2848,7 @@
     updateModeUI();
     updateModelTag();
     updateCacheUI();
+    updateEffortUI();
     updateBusyUI();
     if(inputEl) setTimeout(function(){ inputEl.focus(); },30);
   }
@@ -2804,6 +2891,7 @@
     updateModeUI();
     updateModelTag();
     updateCacheUI();
+    updateEffortUI();
     updateTopBtnIndicator();
     startAgentTimer();
     if(mountedOnce) return;
