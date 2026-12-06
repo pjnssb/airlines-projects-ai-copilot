@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><script>(function(){try{
+var W=window;if(W.__TOY_PERF__){return;}
+var P=W.performance;if(!P||!P.getEntriesByType){return;}
+var M={fw:[],sent:false};W.__TOY_PERF__=M;
+M.pnow=function(){try{return P.now?P.now():(Date.now()-M.t0);}catch(e){return 0;}};
+M.head=Math.round(P.now?P.now():0);
+M.t0=Math.round((P.timeOrigin!==undefined&&P.timeOrigin!==null)?P.timeOrigin:
+ ((P.timing&&P.timing.navigationStart)||Date.now()));
+M.sid=(W.crypto&&W.crypto.randomUUID)?W.crypto.randomUUID():
+ (Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10));
+M.fcp=undefined;
+M.readFCP=function(){try{
+ if(M.fcp!==undefined){return M.fcp;}
+ var es=P.getEntriesByType("paint")||[];
+ for(var i=0;i<es.length;i++){
+  if(es[i].name==="first-contentful-paint"){M.fcp=Math.round(es[i].startTime);return M.fcp;}}
+}catch(e){}
+return M.fcp;};
+try{var po=new W.PerformanceObserver(function(l){try{
+ var es=l.getEntries();for(var i=0;i<es.length;i++){
+  if(es[i].name==="first-contentful-paint"&&M.fcp===undefined){M.fcp=Math.round(es[i].startTime);
+   try{if(M.onFCP){M.onFCP();}}catch(e){}}}
+}catch(e){}});
+try{po.observe({type:"paint",buffered:true});}catch(e){po.observe({entryTypes:["paint"]});}
+}catch(e){}
+M.probe=function(){try{
+ var hit=[];var d=document;
+ var add=function(k){if(hit.indexOf(k)<0){hit.push(k);}};
+ if(W.unityInstance||W.UnityLoader||W.createUnityInstance){add("unity");}
+ if(W.vm||W.Scratch||W.ScratchVM){add("scratch");}
+ if(W.cc||W.cocos){add("cocos");}
+ if(W.Godot){add("godot");}
+ if(W.PIXI){add("pixi");}
+ if(W.Phaser){add("phaser");}
+ if(W.THREE){add("three");}
+ if(W.BABYLON){add("babylon");}
+ if(W.WebAssembly&&W.Module&&(W.Module.asm||W.Module.wasmBinary||W._malloc)){add("wasm");}
+ if(W.Vue||d.querySelector&&d.querySelector("[data-v-app]")){add("vue");}
+ if(W.React||W.ReactDOM){add("react");}
+ for(var i=0;i<hit.length;i++){if(M.fw.indexOf(hit[i])<0){M.fw.push(hit[i]);}}
+}catch(e){}};
+M.kind=function(){try{
+ var cv=document.getElementsByTagName?document.getElementsByTagName("canvas"):[];
+ var engine=["unity","scratch","cocos","godot","pixi","phaser","three","babylon"];
+ var hasEngine=false;
+ for(var i=0;i<engine.length;i++){if(M.fw.indexOf(engine[i])>=0){hasEngine=true;break;}}
+ if(cv&&cv.length>0){return hasEngine?"canvas-engine":"canvas";}
+ return hasEngine?"dom-engine":"dom";
+}catch(e){return "unknown";}};
+M.collect=function(withKind){try{
+ var nav=(P.getEntriesByType("navigation")||[])[0]||{};
+ var o={toy_id:M.toyID,render_mode:M.renderMode,layer:M.layer,
+  session_id:M.sid,time_origin:M.t0};
+ var put=function(k,v){try{var x=Math.round(v||0);if(x>0){o[k]=x;}}catch(e){}};
+ put("ttfb",nav.responseStart);put("dcl",nav.domContentLoadedEventEnd);
+ put("load",nav.loadEventEnd);put("doc_bytes",nav.decodedBodySize);
+ put("head_ms",M.head);put("transfer_bytes",nav.transferSize);
+ put("encoded_bytes",nav.encodedBodySize);
+ if(withKind){M.probe();o.kind=M.kind();o.fw=M.fw.join(",");}
+ var fcp=M.readFCP();
+ if(fcp!==undefined){o.fcp=fcp;}
+ if(M.fcpEst!==undefined){o.fcp_est=M.fcpEst;}
+ if(M.selfArmed){put("ff_self",M.ffSelf);o.ff_self_src=M.ffSrc||(M.selfDone?"none":"pending");}
+ return o;
+}catch(e){return null;}};
+}catch(e){}})();(function(){try{
+var W=window;var M=W.__TOY_PERF__;if(!M){return;}
+var P=W.performance;if(!P){return;}
+M.fcpEst=undefined;
+M.armEst=function(){try{
+ if(M.estArmed){return;}M.estArmed=true;
+ if(!W.MutationObserver){return;}
+ var D=document;
+ var SKIP={SCRIPT:1,STYLE:1,LINK:1,META:1,HEAD:1,TITLE:1,NOSCRIPT:1,TEMPLATE:1};
+ var INK={IMG:1,SVG:1,VIDEO:1,INPUT:1,BUTTON:1,TEXTAREA:1,SELECT:1};
+ var vis=function(n){try{var s=W.getComputedStyle(n);
+  return !s||(s.display!=="none"&&s.visibility!=="hidden"&&s.opacity!=="0");
+ }catch(e){return true;}};
+ var scan=function(n,dep){try{
+  if(dep>14){return false;}
+  if(n.nodeType===3){return /\S/.test(n.nodeValue||"");}
+  if(n.nodeType!==1){return false;}
+  if(SKIP[n.tagName]){return false;}
+  if(!vis(n)){return false;}
+  if(INK[n.tagName]){return true;}
+  try{var s=W.getComputedStyle(n);
+   if(s&&s.backgroundImage&&s.backgroundImage!=="none"){return true;}}catch(e){}
+  var c=n.childNodes||[];
+  for(var i=0;i<c.length;i++){if(scan(c[i],dep+1)){return true;}}
+  return false;
+ }catch(e){return false;}};
+ var anc=function(n){try{var p=n.parentNode;
+  while(p&&p.nodeType===1){if(SKIP[p.tagName]||!vis(p)){return false;}p=p.parentNode;}
+  return true;
+ }catch(e){return true;}};
+ var ink=function(n){try{
+  if(!n||!D.body){return false;}
+  if(n!==D.body&&(!D.body.contains||!D.body.contains(n))){return false;}
+  if(!anc(n)){return false;}
+  return scan(n,0);
+ }catch(e){return false;}};
+ var now=function(){try{return Math.round(P.now?P.now():(Date.now()-M.t0));}catch(e){return 0;}};
+ var mark=function(){try{
+  if(M.fcpEst!==undefined){return;}
+  var set=function(){try{if(M.fcpEst===undefined){M.fcpEst=now();}}catch(e){}};
+  if(W.requestAnimationFrame){W.requestAnimationFrame(function(){try{setTimeout(set,0);}catch(e){set();}});}
+  else{setTimeout(set,16);}
+ }catch(e){}};
+ var both=function(){try{mark();if(M.selfMark){M.selfMark();}}catch(e){}};
+ var mo=new W.MutationObserver(function(rs){try{
+  for(var i=0;i<rs.length;i++){
+   var a=rs[i].addedNodes||[];
+   for(var j=0;j<a.length;j++){if(ink(a[j])){both();mo.disconnect();return;}}
+   if(rs[i].type==="characterData"&&ink(rs[i].target)){both();mo.disconnect();return;}}
+ }catch(e){}});
+ mo.observe(D,{childList:true,subtree:true,characterData:true});
+}catch(e){}};
+}catch(e){}})();(function(){try{
+var W=window;var M=W.__TOY_PERF__;if(!M){return;}
+var P=W.performance;if(!P){return;}
+M.ffSelf=undefined;M.ffSrc=undefined;M.cvs=[];
+var hit=function(src){try{
+ if(M.ffSelf!==undefined){return;}
+ M.ffSelf=Math.round(M.pnow());M.ffSrc=src;M.unhookCtx();
+ try{if(M.onSelf){M.onSelf();}}catch(e){}
+}catch(e){}};
+M.unhookCtx=function(){try{
+ var H=W.HTMLCanvasElement;
+ if(M.gcOrig&&H&&H.prototype&&H.prototype.getContext===M.gcWrap){H.prototype.getContext=M.gcOrig;}
+ M.gcOrig=null;M.gcWrap=null;M.cvs=[];
+}catch(e){}};
+M.selfMark=function(){try{
+ if(M.ffSelf!==undefined||!W.requestAnimationFrame){return;}
+ W.requestAnimationFrame(function(){try{
+  W.requestAnimationFrame(function(){try{hit("raf2");}catch(e){}});
+ }catch(e){}});
+}catch(e){}};
+M.armSelf=function(){try{
+ if(M.selfArmed){return;}M.selfArmed=true;
+ var H=W.HTMLCanvasElement;
+ if(!H||!H.prototype||typeof H.prototype.getContext!=="function"){return;}
+ var orig=H.prototype.getContext;
+ M.gcOrig=orig;
+ M.gcWrap=function(t){
+  var r=orig.apply(this,arguments);
+  try{if(r&&M.cvs.length<8){
+   var dup=false;
+   for(var i=0;i<M.cvs.length;i++){if(M.cvs[i].c===this){dup=true;break;}}
+   if(!dup){M.cvs.push({c:this,t:(""+t).toLowerCase(),x:r,bad:false});}}}catch(e){}
+  return r;};
+ H.prototype.getContext=M.gcWrap;
+}catch(e){}};
+M.probeCanvas=function(round){try{
+ if(M.ffSelf!==undefined){return;}
+ var D=document;var gl=false;var tainted=false;
+ for(var i=0;i<M.cvs.length;i++){
+  var q=M.cvs[i];var cv=q.c;var x=q.x;
+  if(q.t.indexOf("webgl")>=0||q.t.indexOf("webgpu")>=0){gl=true;continue;}
+  if(q.bad||q.t!=="2d"||!x||!x.getImageData||!cv){continue;}
+  if(D.body&&D.body.contains&&!D.body.contains(cv)){continue;}
+  if(!cv.clientWidth||!cv.clientHeight||!cv.width||!cv.height){continue;}
+  var w=cv.width,h=cv.height;
+  var pts=[[w>>1,h>>1],[0,0],[w-1,h-1],[w>>2,h>>2]];
+  var p=pts[(round||0)%pts.length];
+  try{
+   var d=x.getImageData(p[0],p[1],1,1).data;
+   if(d[3]!==0||d[0]!==0||d[1]!==0||d[2]!==0){hit("pixel");return;}
+  }catch(er){q.bad=true;if(er&&er.name==="SecurityError"){tainted=true;}}
+ }
+ if(M.ffSrc===undefined){if(gl){M.ffSrc="gl-blind";}else if(tainted){M.ffSrc="tainted";}}
+}catch(e){}};
+}catch(e){}})();(function(){try{
+var W=window;var M=W.__TOY_PERF__;if(!M){return;}
+var NS="toy-shell-ability";
+M.toyID=57877117012992;M.renderMode=2;
+M.layer="content";
+M.armEst();M.armSelf();
+try{var pn=0;var pt=M.pnow();var pdone=function(){try{clearInterval(pk);}catch(e){}
+ try{if(M.unhookCtx){M.unhookCtx();}}catch(e){}
+ M.selfDone=true;try{if(M.onSelf){M.onSelf();}}catch(e){}};
+var pk=setInterval(function(){try{
+ M.probeCanvas(pn);
+ if(M.ffSelf!==undefined||++pn>=12||
+  (M.pnow()-pt)>=3600){pdone();}
+}catch(e){pdone();}},300);}catch(e){}
+M.seq=0;
+var flush=function(rs,up){try{
+ if(up==="self"){if(M.sent3){return;}M.sent3=true;}
+ else if(up){if(M.sent2){return;}M.sent2=true;}
+ else{if(M.sent){return;}M.sent=true;}
+ var o=M.collect(true);if(!o){return;}
+ o.flush_reason=up?(up==="self"?"self":"up"):rs;o.seq=++M.seq;o.ns=NS;o.type="perf";
+ M.pendingOut=(o.ff_self_src==="pending");
+ if(W.parent&&W.parent!==W){W.parent.postMessage(o,"*");}
+}catch(e){}};
+try{var n=0;var tk=setInterval(function(){try{M.probe();if(++n>8||M.done){clearInterval(tk);}}catch(e){}},400);}catch(e){}
+var arm=function(){try{
+ var waited=0;
+ var stop=function(t){try{M.done=true;clearInterval(t);}catch(e){}};
+ var tick=setInterval(function(){try{
+  waited+=300;
+  if(M.readFCP()!==undefined){stop(tick);flush("fcp",M.sent);return;}
+  if(M.fcpEst!==undefined){flush("est",false);}
+  if(waited>=5000){stop(tick);flush("bound",false);}
+ }catch(e){stop(tick);flush("err",false);}},300);
+ M.onFCP=function(){try{
+  if(!M.sent||M.sent2){return;}
+  stop(tick);flush("fcp",true);
+ }catch(e){}};
+ M.onSelf=function(){try{
+  if(!M.sent||M.sent3||!M.pendingOut){return;}
+  flush("self","self");
+ }catch(e){}};
+}catch(e){flush("err",false);}};
+if(document.readyState==="complete"){arm();}
+else{W.addEventListener("load",arm,false);}
+}catch(e){}})();</script><!-- 本地离线版：已移除“顶层窗口时跳回 B 站”的脚本，避免打开即被重定向 -->
+<meta charset="UTF-8">
+<link rel="icon" href="icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>航司企划 · Airlines Projects</title>
+<meta name="description" content="航司企划 Airlines Projects —— 经营你的航空公司，开通航线，涂装你的机队。">
+<link rel="stylesheet" href="css/app_v5.0.2.css">
+</head>
+<body>
+
+<!-- ================= 启动 / 存档 ================= -->
+<section id="screen-boot" class="screen">
+  <div class="boot-bg"></div>
+  <div class="boot-inner">
+    <header class="boot-head">
+      <div class="boot-mark">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <circle cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".35"/>
+          <path d="M6 26 L38 14 L30 30 L22 26 Z" fill="currentColor"/>
+          <path d="M22 26 L20 36" stroke="currentColor" stroke-width="1.6" fill="none"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="boot-title">航司企划</h1>
+        <p class="boot-sub">A I R L I N E S &nbsp; P R O J E C T S</p>
+      </div>
+    </header>
+
+    <div class="boot-tagline">
+      <span>从一架支线客机开始</span><i></i><span>把航徽插满世界地图</span>
+    </div>
+
+    <div class="save-slots" id="save-slots"><!-- JS --></div>
+
+    <footer class="boot-foot">
+      <div class="boot-qq" id="boot-qq"><!-- 官方交流群：由 community.js 填充 --></div>
+      <div class="boot-note">自动存档 · 本机 2 份轮转备份 · 云存档 <span class="ver" id="ver-tag">v3</span></div>
+      <div class="toy-status" id="toy-status"></div>
+      <div class="boot-actions">
+        <button class="btn btn-ghost" id="btn-follow">存档位 / 通行证权益状态</button>
+        <button class="btn btn-ghost" id="btn-cloud">云存档</button>
+        <button class="btn btn-ghost" id="btn-salvage">找回存档</button>
+        <button class="btn btn-ghost" id="btn-about">关于本作</button>
+      </div>
+    </footer>
+  </div>
+</section>
+
+<!-- ================= 新建航司 ================= -->
+<section id="screen-new" class="screen hidden">
+  <div class="new-wrap">
+    <aside class="new-side">
+      <div class="new-side-head">
+        <div class="brand-sm">航司企划</div>
+        <div class="new-step-label" id="new-step-label">01 / 命名</div>
+      </div>
+      <ol class="new-steps" id="new-steps">
+        <li data-step="0"><b>命名与代码</b><span>你的航空公司叫什么</span></li>
+        <li data-step="1"><b>设计涂装</b><span>机身、尾翼、航徽</span></li>
+        <li data-step="2"><b>选择总部</b><span>第一座基地机场</span></li>
+      </ol>
+      <div class="new-side-foot">
+        <div class="hint-box">
+          <b>开局资金 ¥8,000,000</b>
+          <p>租下一架支线客机后，你只剩不到两个月现金流。先活下来，再谈扩张。</p>
+        </div>
+        <div class="qq-mini-wrap" id="new-qq"><!-- 官方交流群 --></div>
+      </div>
+    </aside>
+
+    <main class="new-main">
+      <!-- step 0 -->
+      <div class="new-pane" data-pane="0">
+        <h2 class="pane-title">给你的航司一个名字</h2>
+        <p class="pane-desc">它会被印在机身侧面、尾翼和登机牌上。</p>
+        <div class="field-row">
+          <label class="field">
+            <span>航空公司名称</span>
+            <input id="inp-name" maxlength="14" placeholder="例如：云雀航空" value="云雀航空">
+          </label>
+          <label class="field field-sm">
+            <span>二字代码</span>
+            <input id="inp-code" maxlength="2" placeholder="AL" value="AL" style="text-transform:uppercase">
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>呼号（无线电呼号）</span>
+            <input id="inp-callsign" maxlength="12" placeholder="SKYLARK" value="SKYLARK" style="text-transform:uppercase">
+          </label>
+        </div>
+        <div class="name-suggest" id="name-suggest"></div>
+      </div>
+
+      <!-- step 1 -->
+      <div class="new-pane hidden" data-pane="1">
+        <h2 class="pane-title">设计你的第一套涂装</h2>
+        <p class="pane-desc">随时可以在「航司总部」里重新设计，全部机队会同步换装。</p>
+        <div class="livery-editor" id="livery-editor"></div>
+      </div>
+
+      <!-- step 2 -->
+      <div class="new-pane hidden" data-pane="2">
+        <h2 class="pane-title">选择总部机场</h2>
+        <p class="pane-desc">总部决定你的第一条航线能飞去哪里。支线客机航程有限，别选太偏。</p>
+        <div class="hq-picker" id="hq-picker"></div>
+      </div>
+
+      <div class="new-foot">
+        <button class="btn btn-ghost" id="btn-new-back">上一步</button>
+        <div class="new-dots" id="new-dots"><i class="on"></i><i></i><i></i></div>
+        <button class="btn btn-primary" id="btn-new-next">下一步</button>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ================= 游戏主壳 ================= -->
+<section id="screen-game" class="screen hidden">
+  <header class="topbar">
+    <div class="tb-brand">
+      <div class="tb-logo" id="tb-logo"></div>
+      <div class="tb-id">
+        <b id="tb-airline">云雀航空</b>
+        <span id="tb-code">AL · SKYLARK</span>
+      </div>
+    </div>
+
+    <div class="tb-stats">
+      <div class="stat">
+        <span class="stat-k">现金</span>
+        <b class="stat-v money" id="stat-cash">¥0</b>
+      </div>
+      <div class="stat">
+        <span class="stat-k">净资产</span>
+        <b class="stat-v" id="stat-net">¥0</b>
+      </div>
+      <div class="stat">
+        <span class="stat-k">声望</span>
+        <b class="stat-v" id="stat-rep">35</b>
+        <div class="rep-bar"><i id="rep-fill"></i></div>
+      </div>
+      <div class="stat">
+        <span class="stat-k">日期</span>
+        <b class="stat-v" id="stat-date">第 1 天 06:00</b>
+        <span class="save-tick" id="save-tick"></span>
+      </div>
+    </div>
+
+    <div class="tb-right">
+      <div class="speed" id="speed-ctl">
+        <button data-sp="0" title="暂停">❚❚</button>
+        <button data-sp="1" class="on">1×</button>
+        <button data-sp="2">2×</button>
+        <button data-sp="4">4×</button>
+        <button data-sp="8">8×</button>
+      </div>
+      <button class="icon-btn" id="btn-theme" data-act="theme" title="切换到深色"><span id="theme-ic">夜</span></button>
+      <button class="icon-btn" id="btn-audio" data-act="audio" title="声音设置"><i class="ic ic-sound" id="ic-audio"></i></button>
+      <button class="icon-btn" id="btn-save" data-act="save" title="保存"><span>存档</span></button>
+      <button class="icon-btn" id="btn-menu" data-act="menu" title="菜单"><span>菜单</span></button>
+    </div>
+  </header>
+
+  <div class="game-body">
+    <nav class="rail" id="rail">
+      <button data-act="view" data-view="map" class="on"><i class="ic ic-map"></i><span>航线图</span></button>
+      <button data-act="view" data-view="fleet"><i class="ic ic-fleet"></i><span>机队</span></button>
+      <button data-act="view" data-view="market"><i class="ic ic-market"></i><span>购机</span></button>
+      <button data-act="view" data-view="routes"><i class="ic ic-route"></i><span>航线</span></button>
+      <button data-act="view" data-view="fly"><i class="ic ic-fly"></i><span>降落</span></button>
+      <button data-act="view" data-view="peers"><i class="ic ic-peers"></i><span>同业</span></button>
+      <button data-act="view" data-view="pass"><i class="ic ic-pass"></i><span>通行证</span></button>
+      <button data-act="view" data-view="subs"><i class="ic ic-sub"></i><span>集团</span></button>
+      <button data-act="view" data-view="research"><i class="ic ic-research"></i><span>研究</span></button>
+      <button data-act="view" data-view="safety"><i class="ic ic-safety"></i><span>安全</span></button>
+      <button data-act="view" data-view="service"><i class="ic ic-service"></i><span>服务</span></button>
+      <button data-act="view" data-view="airports"><i class="ic ic-airport"></i><span>机场</span></button>
+      <button data-act="view" data-view="finance"><i class="ic ic-fin"></i><span>财务</span></button>
+      <button data-act="view" data-view="hq"><i class="ic ic-hq"></i><span>总部</span></button>
+    </nav>
+
+    <main class="stage" id="stage">
+      <div class="view" id="view-map">
+        <div class="map-toolbar">
+          <div class="seg" id="map-filter">
+            <button data-f="all" class="on">全部航线</button>
+            <button data-f="active">运营中</button>
+          </div>
+          <div class="map-legend">
+            <i class="lg lg-mine"></i>我的航线
+            <i class="lg lg-idle"></i>未执飞
+            <i class="lg lg-other"></i>他航航线
+            <i class="lg-plane" id="lg-plane"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 1.8 13.5 9.1 22 13.5v2l-8.5-1.5v5.2l2.9 2.1v1.6L12 21.7l-4.4 1.2v-1.6l2.9-2.1v-5.2L2 15.5v-2l8.5-4.4z" fill="currentColor"/></svg></i>空中
+          </div>
+          <div class="net-chip" id="net-chip"><i></i><span>执飞中 · 0 架在空</span></div>
+          <div class="map-zoom">
+            <button id="toggle-planes" class="eye" aria-pressed="true" title="隐藏机队飞机"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5.2c5.1 0 9.1 4.3 9.6 6.3.1.3.1.7 0 1-1 2.1-4.6 6.3-9.6 6.3S3.4 14.6 2.4 12.5c-.1-.3-.1-.7 0-1C3.4 9.5 6.9 5.2 12 5.2zm0 2.1c-3.7 0-6.9 3-7.7 4.7.8 1.7 4 4.7 7.7 4.7s6.9-3 7.7-4.7c-.8-1.7-4-4.7-7.7-4.7zm0 1.5a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4z" fill="currentColor"/></svg></button>
+            <button id="toggle-others" class="eye" aria-pressed="true" title="隐藏其他玩家航线"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 17c4-6 7-6 9-2s5 4 9-2M3 9c4 6 7 6 9 2s5-4 9 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="3 2"/></svg></button>
+            <button id="zoom-in">＋</button>
+            <button id="zoom-out">－</button>
+            <button id="zoom-reset">◎</button>
+          </div>
+        </div>
+        <div class="map-canvas" id="map-canvas">
+          <svg id="map-svg" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet">
+            <defs id="map-defs"></defs>
+            <g id="map-root">
+              <rect x="0" y="0" width="1000" height="500" fill="#061420"></rect>
+              <g id="layer-grid"></g>
+              <g id="layer-land"></g>
+              <g id="layer-others"></g>
+              <g id="layer-airports"></g>
+              <!-- 航线画在机场点之上：点在下面，线才不会被几百个白点切成虚线 -->
+              <g id="layer-routes"></g>
+              <g id="layer-planes"></g>
+            </g>
+          </svg>
+          <div class="map-hover" id="map-hover"></div>
+        </div>
+        <aside class="map-panel hidden" id="map-panel"></aside>
+
+        <!-- 地图左侧：按七大地理分区选机场（不再靠在地图上点） -->
+        <aside class="ap-dock" id="ap-dock">
+          <button class="dock-tab" id="dock-tab" title="按分区选机场">
+            <i></i><span>机场</span>
+          </button>
+          <div class="dock-panel">
+            <div class="dock-hd">
+              <b>选择机场</b>
+              <input id="dock-search" placeholder="城市 / 三字码">
+            </div>
+            <div class="dock-regions" id="dock-regions"></div>
+            <div class="dock-list" id="dock-list"></div>
+          </div>
+        </aside>
+        <div class="map-ticker" id="map-ticker"></div>
+        <div class="ap-pick hidden" id="ap-pick"></div>
+
+        <!-- 点航线弹出的数据卡（Flightradar24 风格） -->
+        <aside class="rt-card hidden" id="route-card"></aside>
+      </div>
+
+      <div class="view hidden" id="view-fleet"><div class="view-head"><h2>机队</h2><div class="view-head-act" id="fleet-act"></div></div><div id="fleet-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-market"><div class="view-head"><h2>购机与租赁</h2><div class="view-head-act" id="market-act"></div></div><div id="market-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-routes"><div class="view-head"><h2>航线网络</h2><div class="view-head-act" id="routes-act"></div></div><div id="routes-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-fly"><div class="view-head"><h2>手动降落</h2><div class="view-head-act" id="fly-act"></div></div><div id="fly-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-peers"><div class="view-head"><h2>同业与好友</h2><div class="view-head-act" id="peers-act"></div></div><div id="peers-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-pass"><div class="view-head"><h2>航司通行证</h2><div class="view-head-act" id="pass-act"></div></div><div id="pass-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-subs"><div class="view-head"><h2>集团与子公司</h2><div class="view-head-act" id="subs-act"></div></div><div id="subs-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-research"><div class="view-head"><h2>研究与开发</h2><div class="view-head-act" id="research-act"></div></div><div id="research-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-safety"><div class="view-head"><h2>飞行安全</h2><div class="view-head-act" id="safety-act"></div></div><div id="safety-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-service"><div class="view-head"><h2>服务质量</h2><div class="view-head-act" id="service-act"></div></div><div id="service-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-airports"><div class="view-head"><h2>机场投资</h2><div class="view-head-act" id="airports-act"></div></div><div id="airports-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-finance"><div class="view-head"><h2>财务</h2><div class="view-head-act" id="finance-act"></div></div><div id="finance-body" class="view-body"></div></div>
+      <div class="view hidden" id="view-hq"><div class="view-head"><h2>航司总部</h2><div class="view-head-act" id="hq-act"></div></div><div id="hq-body" class="view-body"></div></div>
+    </main>
+  </div>
+
+  <div class="coach hidden" id="coach"></div>
+
+  <!-- 手机端底栏横向滚动的左右提示箭头（桌面端隐藏） -->
+  <button class="rail-nav" id="rail-nav-l" aria-label="向左查看更多入口">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button class="rail-nav" id="rail-nav-r" aria-label="向右查看更多入口">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <div class="rail-hint hidden" id="rail-hint" role="status">左右滑动 · 还有更多入口</div>
+</section>
+
+<!-- 提示层放在最外层：弹窗、小游戏之上都能看见 -->
+<div class="toasts" id="toasts"></div>
+<!-- 顶部忙碌条：任何会占住主线程的操作都先亮它，玩家看到的是"在加载"而不是"卡死" -->
+<div class="busy-bar hidden" id="busy-bar"><i></i></div>
+<div class="modal-root hidden" id="modal-root"></div>
+<div class="mg-root hidden" id="mg-root"></div>
+<div class="boot-loading" id="boot-loading">
+  <div class="ld-brand">航司企划</div>
+  <div class="ld-sub">A I R L I N E S &nbsp; P R O J E C T S</div>
+  <div class="ld-plane"></div>
+  <div class="ld-txt" id="ld-txt">正在启动…</div>
+  <div class="ld-bar"><i id="ld-bar"></i></div>
+  <div class="ld-qq" id="ld-qq"><!-- 官方交流群 --></div>
+</div>
+<!-- 启动兜底：脚本若在初始化阶段抛错，加载层不能永远盖着页面 -->
+<script>
+(function(){
+  function forceHide(){
+    var b=document.getElementById('boot-loading');
+    if(b&&!b.classList.contains('hidden')) b.classList.add('hidden');
+  }
+  window.__hideBoot=forceHide;
+  window.addEventListener('error',function(){ setTimeout(forceHide,300); });
+  setTimeout(function(){
+    if(!window.App||!App.view) forceHide();
+  },6000);
+})();
+</script>
+
+<script src="js/data/worldmap_v5.0.2.js"></script>
+<script src="js/data/airports_v5.0.2.js"></script>
+<script src="js/data/aircraft_v5.0.2.js"></script>
+<script src="js/data/research_v5.0.2.js"></script>
+<script src="js/data/changelog_v5.0.2.js"></script>
+<script src="js/core/util_v5.0.2.js"></script>
+<!-- B 站 Toy 官方 SDK（window.toy）由 platform.js 按需加载：
+     只有检测到 Toy 容器迹象（__TOY_META__ / 宿主桥 / iframe）时才拉，
+     桌面本地打开不会白下载 140KB，也不会误判成"已连接" -->
+<script src="js/core/platform_v5.0.2.js"></script>
+<script src="js/core/audio_v5.0.2.js"></script>
+<script src="js/core/pack_v5.0.2.js"></script>
+<script src="js/render/aircraft_v5.0.2.js"></script>
+<script src="js/render/livery_v5.0.2.js"></script>
+<script src="js/game/save_v5.0.2.js"></script>
+<script src="js/game/state_v5.0.2.js"></script>
+<script src="js/game/company_v5.0.2.js"></script>
+<script src="js/game/acmarket_v5.0.2.js"></script>
+<script src="js/game/research_v5.0.2.js"></script>
+<script src="js/game/profile_v5.0.2.js"></script>
+<script src="js/game/world_v5.0.2.js"></script>
+<script src="js/game/rivals_v5.0.2.js"></script>
+<script src="js/game/capital_v5.0.2.js"></script>
+<script src="js/game/sim_v5.0.2.js"></script>
+<script src="js/game/accident_v5.0.2.js"></script>
+<script src="js/game/pass_v5.0.2.js"></script>
+<script src="js/game/social_v5.0.2.js"></script>
+<script src="js/game/minigame_v5.0.2.js"></script>
+<script src="js/ui/map_v5.0.2.js"></script>
+<script src="js/ui/views_v5.0.2.js"></script>
+<script src="js/ui/community_v5.0.2.js"></script>
+<script src="js/ui/tutorial_v5.0.2.js"></script>
+<script src="js/app_v5.0.2.js"></script>
+</body>
+</html>

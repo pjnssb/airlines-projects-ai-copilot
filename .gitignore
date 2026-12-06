@@ -1,0 +1,18 @@
+# 本地 Claude/编辑器配置
+.claude/
+.vscode/
+.idea/
+*.code-workspace
+
+# 系统与临时文件
+Thumbs.db
+.DS_Store
+desktop.ini
+*.log
+
+# 可能包含密钥的本地文件（AI 配置存放在浏览器 localStorage，不在仓库里）
+.env
+.env.*
+*.key
+*.pem
+secrets*
